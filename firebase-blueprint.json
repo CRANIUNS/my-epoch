@@ -1,0 +1,689 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner profile bound to Google sub and Firebase UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "googleSub": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "emergencyStopActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "googleSub", "email", "displayName", "emergencyStopActive", "createdAt", "updatedAt"]
+    },
+    "Session": {
+      "title": "Session",
+      "description": "Active authenticated browser session metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceLabel", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Persistent agent conversation thread.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "modelId": { "type": "string", "maxLength": 80 },
+        "agentId": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "messageCount": { "type": "integer" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "modelId", "agentId", "messageCount", "archived", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual conversation turn including tool trace summaries.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "content": { "type": "string", "maxLength": 40000 },
+        "modelId": { "type": "string", "maxLength": 80 },
+        "toolEvents": { "type": "array" },
+        "planSteps": { "type": "array" },
+        "attachments": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "content", "createdAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Hermes-inspired persistent memory entry across nine cognitive categories.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["episodic", "semantic", "procedural", "operational", "reflective", "preference", "relational", "prospective", "contextual"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "origin": { "type": "string", "maxLength": 120 },
+        "evidence": { "type": "string", "maxLength": 1000 },
+        "relevance": { "type": "number" },
+        "confidence": { "type": "number" },
+        "confirmed": { "type": "boolean" },
+        "sensitivity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "retentionPolicy": { "type": "string", "enum": ["session", "30d", "1y", "permanent"] },
+        "tags": { "type": "array" },
+        "conflictWithId": { "type": "string", "maxLength": 128 },
+        "relatedMemoryIds": { "type": "array" },
+        "lastRetrievedAt": { "type": "string", "format": "date-time" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "content", "origin", "relevance", "confidence", "confirmed", "sensitivity", "retentionPolicy", "createdAt", "updatedAt"]
+    },
+    "Skill": {
+      "title": "Skill",
+      "description": "Reusable SKILL.md compatible agent capability with versioning and verifiable usage stats.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["instruction", "workflow", "executable"] },
+        "markdown": { "type": "string", "maxLength": 32000 },
+        "requiredPermissions": { "type": "array" },
+        "version": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["user", "autonomous", "opencode_import"] },
+        "usageCount": { "type": "integer" },
+        "successCount": { "type": "integer" },
+        "lastUsedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "slug", "name", "description", "kind", "markdown", "version", "enabled", "source", "createdAt", "updatedAt"]
+    },
+    "SkillVersion": {
+      "title": "SkillVersion",
+      "description": "Immutable historical snapshot of a skill version for rollback.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "integer" },
+        "markdown": { "type": "string", "maxLength": 32000 },
+        "changelog": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "skillId", "version", "markdown", "changelog", "createdAt"]
+    },
+    "AgentProfile": {
+      "title": "AgentProfile",
+      "description": "Custom agent, subagent, or OpenCode-compatible configuration profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["primary", "subagent", "command"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "instructions": { "type": "string", "maxLength": 16000 },
+        "modelId": { "type": "string", "maxLength": 80 },
+        "allowedTools": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "role", "description", "instructions", "modelId", "enabled", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Persistent autonomous or user-initiated task with checkpoints.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "objective": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["queued", "running", "paused", "awaiting_permission", "completed", "failed", "cancelled"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "steps": { "type": "array" },
+        "dependencies": { "type": "array" },
+        "resultSummary": { "type": "string", "maxLength": 4000 },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "attempts": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "objective", "status", "priority", "attempts", "createdAt", "updatedAt"]
+    },
+    "TaskRun": {
+      "title": "TaskRun",
+      "description": "Execution trace record for a single task attempt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trigger": { "type": "string", "enum": ["manual", "heartbeat", "schedule", "event"] },
+        "status": { "type": "string", "enum": ["running", "completed", "failed", "cancelled"] },
+        "iterations": { "type": "integer" },
+        "toolCalls": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "taskId", "trigger", "status", "iterations", "toolCalls", "createdAt", "updatedAt"]
+    },
+    "TaskCheckpoint": {
+      "title": "TaskCheckpoint",
+      "description": "Persisted recovery checkpoint allowing stateless resumption across Cloud Run scale-to-zero.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stepIndex": { "type": "integer" },
+        "stateLabel": { "type": "string", "maxLength": 200 },
+        "payloadSummary": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "taskId", "stepIndex", "stateLabel", "payloadSummary", "createdAt"]
+    },
+    "AgentEvent": {
+      "title": "AgentEvent",
+      "description": "Internal or external event entering the Event Engine.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "maxLength": 80 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "handled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "source", "eventType", "summary", "handled", "createdAt", "updatedAt"]
+    },
+    "Schedule": {
+      "title": "Schedule",
+      "description": "Recurring schedule processed by Apps Script heartbeat cycles.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "prompt": { "type": "string", "maxLength": 2000 },
+        "intervalMinutes": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "lastRunAt": { "type": "string", "maxLength": 64 },
+        "nextRunAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "prompt", "intervalMinutes", "enabled", "createdAt", "updatedAt"]
+    },
+    "Permission": {
+      "title": "Permission",
+      "description": "Zero Trust granular tool/operation authorization grant or permanent denial.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toolId": { "type": "string", "maxLength": 100 },
+        "operation": { "type": "string", "maxLength": 100 },
+        "resourcePattern": { "type": "string", "maxLength": 256 },
+        "decision": { "type": "string", "enum": ["allow_once", "allow_session", "allow_timed", "allow_permanent", "allow_conditional", "deny", "deny_permanent"] },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "conditions": { "type": "object" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "toolId", "operation", "resourcePattern", "decision", "riskLevel", "active", "createdAt", "updatedAt"]
+    },
+    "PermissionRequest": {
+      "title": "PermissionRequest",
+      "description": "Pending operational authorization prompt created when Zero Trust blocks an unauthorized tool call.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toolId": { "type": "string", "maxLength": 100 },
+        "operation": { "type": "string", "maxLength": 100 },
+        "resource": { "type": "string", "maxLength": 256 },
+        "purpose": { "type": "string", "maxLength": 600 },
+        "dataAccessed": { "type": "string", "maxLength": 600 },
+        "possibleEffects": { "type": "string", "maxLength": 600 },
+        "dataDestination": { "type": "string", "maxLength": 256 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "requestedDuration": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied", "expired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "toolId", "operation", "resource", "purpose", "dataAccessed", "possibleEffects", "riskLevel", "status", "createdAt", "updatedAt"]
+    },
+    "Policy": {
+      "title": "Policy",
+      "description": "Structured conditional privacy rule compiled from natural language or manual configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "naturalLanguage": { "type": "string", "maxLength": 1000 },
+        "scope": { "type": "string", "enum": ["global", "tool", "provider"] },
+        "targetId": { "type": "string", "maxLength": 100 },
+        "effect": { "type": "string", "enum": ["allow", "deny", "require_approval"] },
+        "rules": { "type": "object" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "naturalLanguage", "scope", "targetId", "effect", "enabled", "createdAt", "updatedAt"]
+    },
+    "Integration": {
+      "title": "Integration",
+      "description": "Google Workspace or external service integration connection state (never stores OAuth tokens).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceId": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "maxLength": 100 },
+        "connected": { "type": "boolean" },
+        "grantedScopes": { "type": "array" },
+        "lastVerifiedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "serviceId", "name", "connected", "createdAt", "updatedAt"]
+    },
+    "ProviderConfig": {
+      "title": "ProviderConfig",
+      "description": "AI provider routing metadata (API keys live exclusively in server environment variables).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerType": { "type": "string", "enum": ["gemini", "openai", "anthropic", "openrouter", "ollama", "freellm", "custom_openai"] },
+        "label": { "type": "string", "maxLength": 100 },
+        "baseUrl": { "type": "string", "maxLength": 300 },
+        "modelId": { "type": "string", "maxLength": 120 },
+        "contextLimit": { "type": "integer" },
+        "supportsTools": { "type": "boolean" },
+        "supportsMultimodal": { "type": "boolean" },
+        "isPaid": { "type": "boolean" },
+        "allowSensitiveData": { "type": "boolean" },
+        "allowPaidFallback": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "providerType", "label", "modelId", "contextLimit", "supportsTools", "supportsMultimodal", "isPaid", "allowSensitiveData", "allowPaidFallback", "priority", "enabled", "createdAt", "updatedAt"]
+    },
+    "McpServer": {
+      "title": "McpServer",
+      "description": "Model Context Protocol server registry entry (Streamable HTTP).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "transport": { "type": "string", "enum": ["streamable_http", "sse", "stdio_unavailable"] },
+        "endpointUrl": { "type": "string", "maxLength": 400 },
+        "enabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["untested", "connected", "error", "disabled"] },
+        "discoveredTools": { "type": "array" },
+        "discoveredResources": { "type": "array" },
+        "discoveredPrompts": { "type": "array" },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "transport", "endpointUrl", "enabled", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceFile": {
+      "title": "WorkspaceFile",
+      "description": "Metadata and compact text content for virtual workspace files (large binaries stay in OPFS/Drive).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "path": { "type": "string", "maxLength": 300 },
+        "name": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "storageLocation": { "type": "string", "enum": ["firestore_text", "opfs_local", "google_drive"] },
+        "contentPreview": { "type": "string", "maxLength": 64000 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "path", "name", "mimeType", "sizeBytes", "storageLocation", "version", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Proactive agent alert or execution status notice with deduplication and categories.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["task", "failure", "permission", "calendar", "reminder", "event", "suggestion", "learning", "goal", "quota"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "severity": { "type": "string", "enum": ["info", "warning", "action_required", "error"] },
+        "dedupeKey": { "type": "string", "maxLength": 120 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "body", "severity", "read", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only immutable audit log entry for every tool execution, authorization, cognitive cycle, and provider call.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["auth", "permission", "tool", "provider", "memory", "skill", "heartbeat", "security", "cognitive", "dream", "firewall", "workflow", "timemachine", "backup"] },
+        "action": { "type": "string", "maxLength": 160 },
+        "target": { "type": "string", "maxLength": 240 },
+        "outcome": { "type": "string", "enum": ["allowed", "denied", "executed", "failed", "revoked"] },
+        "details": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "action", "target", "outcome", "details", "createdAt"]
+    },
+    "UsageMetric": {
+      "title": "UsageMetric",
+      "description": "Daily R$ 0 free-tier resource consumption estimates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayKey": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "modelCalls": { "type": "integer" },
+        "estimatedTokens": { "type": "integer" },
+        "firestoreReads": { "type": "integer" },
+        "firestoreWrites": { "type": "integer" },
+        "heartbeatRuns": { "type": "integer" },
+        "backendRequests": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dayKey", "modelCalls", "estimatedTokens", "firestoreReads", "firestoreWrites", "heartbeatRuns", "backendRequests", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Owner preferences for theme, agent limits, memory policies, quiet hours, and model routing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "emergencyStop": { "type": "boolean" },
+        "maxIterations": { "type": "integer" },
+        "maxToolCalls": { "type": "integer" },
+        "maxTokensPerRun": { "type": "integer" },
+        "executionTimeoutSec": { "type": "integer" },
+        "quietHoursStart": { "type": "string", "maxLength": 10 },
+        "quietHoursEnd": { "type": "string", "maxLength": 10 },
+        "proactivityEnabled": { "type": "boolean" },
+        "memoryAutoCategories": { "type": "array" },
+        "roleModelMap": { "type": "object" },
+        "agentsMd": { "type": "string", "maxLength": 32000 },
+        "opencodeJson": { "type": "string", "maxLength": 32000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "theme", "emergencyStop", "maxIterations", "maxToolCalls", "maxTokensPerRun", "executionTimeoutSec", "proactivityEnabled", "createdAt", "updatedAt"]
+    },
+    "Experience": {
+      "title": "Experience",
+      "description": "Structured operational experience record capturing strategy, tools, verified outcome, errors, and reusable learnings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "objective": { "type": "string", "maxLength": 600 },
+        "contextSummary": { "type": "string", "maxLength": 1200 },
+        "strategy": { "type": "string", "maxLength": 1200 },
+        "toolsUsed": { "type": "array" },
+        "outcome": { "type": "string", "enum": ["success", "partial", "failed"] },
+        "errorsEncountered": { "type": "array" },
+        "solutionsApplied": { "type": "array" },
+        "agentAssessment": { "type": "string", "maxLength": 1200 },
+        "verifiedOutcome": { "type": "string", "maxLength": 1200 },
+        "learnings": { "type": "array" },
+        "evidence": { "type": "string", "maxLength": 1500 },
+        "relevance": { "type": "number" },
+        "confidence": { "type": "number" },
+        "relatedSkillIds": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "objective", "contextSummary", "strategy", "outcome", "agentAssessment", "verifiedOutcome", "relevance", "confidence", "createdAt", "updatedAt"]
+    },
+    "Reflection": {
+      "title": "Reflection",
+      "description": "Post-task adaptive self-reflection separating agent evaluation from objective tool verification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "experienceId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "objectiveAchieved": { "type": "boolean" },
+        "verifiedByToolEvidence": { "type": "boolean" },
+        "inefficientSteps": { "type": "array" },
+        "effectiveTools": { "type": "array" },
+        "planningFeedback": { "type": "string", "maxLength": 1500 },
+        "costOptimizationNote": { "type": "string", "maxLength": 800 },
+        "proposedLearning": { "type": "string", "maxLength": 1000 },
+        "proposedSkillIdea": { "type": "string", "maxLength": 600 },
+        "identifiedPreference": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "objectiveAchieved", "verifiedByToolEvidence", "planningFeedback", "createdAt"]
+    },
+    "DreamCycle": {
+      "title": "DreamCycle",
+      "description": "Bounded background cognitive consolidation cycle report with rollback tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["manual", "periodic", "adaptive", "idle"] },
+        "status": { "type": "string", "enum": ["completed", "skipped_no_content", "cancelled", "failed"] },
+        "experiencesReviewed": { "type": "integer" },
+        "memoriesConsolidated": { "type": "integer" },
+        "contradictionsDetected": { "type": "integer" },
+        "graphUpdates": { "type": "integer" },
+        "skillsProposed": { "type": "integer" },
+        "tokensUsed": { "type": "integer" },
+        "operationsCount": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "changes": { "type": "array" },
+        "rollbackAvailable": { "type": "boolean" },
+        "rolledBack": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mode", "status", "experiencesReviewed", "memoriesConsolidated", "contradictionsDetected", "graphUpdates", "skillsProposed", "tokensUsed", "operationsCount", "durationMs", "summary", "rollbackAvailable", "rolledBack", "createdAt", "updatedAt"]
+    },
+    "KgEntity": {
+      "title": "KgEntity",
+      "description": "Personal Knowledge Graph node representing people, projects, goals, technologies, tools, or concepts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "normalizedName": { "type": "string", "maxLength": 140 },
+        "entityType": { "type": "string", "enum": ["person", "organization", "project", "goal", "document", "file", "event", "commitment", "technology", "concept", "preference", "skill", "experience", "task", "place", "tool"] },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "origin": { "type": "string", "maxLength": 120 },
+        "confidence": { "type": "number" },
+        "evidence": { "type": "string", "maxLength": 800 },
+        "sensitivity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "validFrom": { "type": "string", "maxLength": 64 },
+        "validUntil": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "normalizedName", "entityType", "summary", "origin", "confidence", "sensitivity", "createdAt", "updatedAt"]
+    },
+    "KgRelation": {
+      "title": "KgRelation",
+      "description": "Directed typed edge in the Personal Knowledge Graph connecting two entities.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceEntityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetEntityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "relationType": { "type": "string", "enum": ["belongs_to", "works_on", "related_to", "depends_on", "participated_in", "created", "uses", "prefers", "replaces", "contradicts", "learned", "knows", "associated_with", "mentioned_in"] },
+        "label": { "type": "string", "maxLength": 120 },
+        "origin": { "type": "string", "maxLength": 120 },
+        "confidence": { "type": "number" },
+        "evidence": { "type": "string", "maxLength": 800 },
+        "sensitivity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "validFrom": { "type": "string", "maxLength": 64 },
+        "validUntil": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sourceEntityId", "targetEntityId", "relationType", "origin", "confidence", "sensitivity", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Personal objective across horizons with milestones and verifiable progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "horizon": { "type": "string", "enum": ["immediate", "task", "project", "short_term", "medium_term", "long_term", "routine", "prospective_intention"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "motivation": { "type": "string", "maxLength": 1000 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "deadline": { "type": "string", "maxLength": 64 },
+        "completionCriteria": { "type": "string", "maxLength": 1000 },
+        "milestones": { "type": "array" },
+        "dependencies": { "type": "array" },
+        "relatedTaskIds": { "type": "array" },
+        "requiredResources": { "type": "array" },
+        "progressPercent": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "paused", "completed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "horizon", "description", "priority", "completionCriteria", "progressPercent", "status", "createdAt", "updatedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "Reusable automation workflow governed by Zero Trust permissions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "triggerType": { "type": "string", "enum": ["manual", "schedule", "event"] },
+        "naturalLanguage": { "type": "string", "maxLength": 2000 },
+        "nodes": { "type": "array" },
+        "variables": { "type": "object" },
+        "enabled": { "type": "boolean" },
+        "runCount": { "type": "integer" },
+        "lastRunAt": { "type": "string", "maxLength": 64 },
+        "lastStatus": { "type": "string", "enum": ["idle", "completed", "awaiting_permission", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "description", "triggerType", "nodes", "enabled", "runCount", "createdAt", "updatedAt"]
+    },
+    "DataLineage": {
+      "title": "DataLineage",
+      "description": "Data provenance record tracking source, authorization, storage, destinations, and derived artifacts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "maxLength": 240 },
+        "toolId": { "type": "string", "maxLength": 100 },
+        "permissionRef": { "type": "string", "maxLength": 128 },
+        "storageTarget": { "type": "string", "maxLength": 200 },
+        "classification": { "type": "string", "enum": ["public", "internal", "personal", "sensitive", "confidential", "secret"] },
+        "destinations": { "type": "array" },
+        "taskIds": { "type": "array" },
+        "derivedMemoryIds": { "type": "array" },
+        "derivedArtifactIds": { "type": "array" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "source", "toolId", "permissionRef", "storageTarget", "classification", "deleted", "createdAt", "updatedAt"]
+    },
+    "CognitiveEvent": {
+      "title": "CognitiveEvent",
+      "description": "Append-only Cognitive Timeline milestone documenting observable agent evolution.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["memory", "learning", "skill_created", "skill_updated", "error_corrected", "dream_consolidation", "goal_completed", "integration", "permission", "reflection", "strategy_shift", "snapshot"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "relevance": { "type": "number" },
+        "entityRef": { "type": "string", "maxLength": 160 },
+        "evidence": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "summary", "relevance", "createdAt"]
+    },
+    "StateSnapshot": {
+      "title": "StateSnapshot",
+      "description": "Immutable Time Machine internal state snapshot for comparison and safe rollback.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["memory", "skill", "settings", "workflow", "goal"] },
+        "targetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 160 },
+        "versionTag": { "type": "string", "maxLength": 64 },
+        "payloadJson": { "type": "string", "maxLength": 48000 },
+        "reversible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targetType", "targetId", "label", "versionTag", "payloadJson", "reversible", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private owner profile bound to UID and Google sub." },
+    "/sessions/{sessionId}": { "schema": { "$ref": "#/entities/Session" }, "description": "Authenticated session metadata." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Persistent conversations." },
+    "/messages/{messageId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Conversation messages linked to conversations." },
+    "/memories/{memoryId}": { "schema": { "$ref": "#/entities/Memory" }, "description": "Nine-category Hermes-inspired memory store." },
+    "/skills/{skillId}": { "schema": { "$ref": "#/entities/Skill" }, "description": "SKILL.md compatible agent skills." },
+    "/skill_versions/{versionId}": { "schema": { "$ref": "#/entities/SkillVersion" }, "description": "Immutable skill version snapshots." },
+    "/agents/{agentId}": { "schema": { "$ref": "#/entities/AgentProfile" }, "description": "Custom agents, subagents, and commands." },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/Task" }, "description": "Persistent autonomous tasks." },
+    "/task_runs/{runId}": { "schema": { "$ref": "#/entities/TaskRun" }, "description": "Task execution runs." },
+    "/task_checkpoints/{checkpointId}": { "schema": { "$ref": "#/entities/TaskCheckpoint" }, "description": "Task recovery checkpoints." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/AgentEvent" }, "description": "Internal/external event log." },
+    "/schedules/{scheduleId}": { "schema": { "$ref": "#/entities/Schedule" }, "description": "Recurring schedules." },
+    "/permissions/{permissionId}": { "schema": { "$ref": "#/entities/Permission" }, "description": "Granular Zero Trust permissions." },
+    "/permission_requests/{requestId}": { "schema": { "$ref": "#/entities/PermissionRequest" }, "description": "Pending authorization prompts." },
+    "/policies/{policyId}": { "schema": { "$ref": "#/entities/Policy" }, "description": "Conditional privacy policies." },
+    "/integrations/{integrationId}": { "schema": { "$ref": "#/entities/Integration" }, "description": "Google Workspace integration connection state." },
+    "/providers/{providerId}": { "schema": { "$ref": "#/entities/ProviderConfig" }, "description": "AI provider routing metadata." },
+    "/mcp_servers/{serverId}": { "schema": { "$ref": "#/entities/McpServer" }, "description": "MCP server registry." },
+    "/files/{fileId}": { "schema": { "$ref": "#/entities/WorkspaceFile" }, "description": "Virtual workspace file metadata." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Proactive notifications." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Append-only immutable audit logs." },
+    "/usage/{usageId}": { "schema": { "$ref": "#/entities/UsageMetric" }, "description": "Daily quota and usage tracking." },
+    "/settings/{settingsId}": { "schema": { "$ref": "#/entities/UserSettings" }, "description": "Owner settings and OpenCode configs." },
+    "/experiences/{experienceId}": { "schema": { "$ref": "#/entities/Experience" }, "description": "Structured task experiences and verified strategies." },
+    "/reflections/{reflectionId}": { "schema": { "$ref": "#/entities/Reflection" }, "description": "Post-task self-reflection evaluations." },
+    "/dream_cycles/{cycleId}": { "schema": { "$ref": "#/entities/DreamCycle" }, "description": "Dream Engine consolidation cycle reports." },
+    "/kg_entities/{entityId}": { "schema": { "$ref": "#/entities/KgEntity" }, "description": "Personal Knowledge Graph nodes." },
+    "/kg_relations/{relationId}": { "schema": { "$ref": "#/entities/KgRelation" }, "description": "Personal Knowledge Graph directed relations." },
+    "/goals/{goalId}": { "schema": { "$ref": "#/entities/Goal" }, "description": "Personal goals across horizons." },
+    "/workflows/{workflowId}": { "schema": { "$ref": "#/entities/Workflow" }, "description": "Reusable automation workflows." },
+    "/data_lineage/{lineageId}": { "schema": { "$ref": "#/entities/DataLineage" }, "description": "Data provenance and lineage records." },
+    "/cognitive_timeline/{eventId}": { "schema": { "$ref": "#/entities/CognitiveEvent" }, "description": "Append-only cognitive evolution timeline." },
+    "/state_snapshots/{snapshotId}": { "schema": { "$ref": "#/entities/StateSnapshot" }, "description": "Immutable Time Machine internal state snapshots." }
+  }
+}

@@ -1,0 +1,35 @@
+node_modules/
+build/
+dist/
+dev-dist/
+.aistudio/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.epoch-vault/
+.playwright-cli/
+firebase-applet-config.json
+
+# Keys, certificates and secrets
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.keystore
+
+# Databases, dumps and backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql
+backups/
+
+# Local configs and IDEs
+*.local
+.vscode/
+.idea/

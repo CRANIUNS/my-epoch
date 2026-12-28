@@ -1,0 +1,1072 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Primitives (Single-Owner Private Access + Eight Pillars)
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedOwner() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        // Substitua 'owner@example.com' pelo seu e-mail Google verificado antes do deploy.
+        && request.auth.token.email == 'owner@example.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isBoundedList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems;
+    }
+
+    function isHttpsUrl(url, maxLen) {
+      return url is string && url.size() >= 9 && url.size() <= maxLen && url.matches('^https://.+');
+    }
+
+    function isOwnedCreate(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isOwnedUpdate() {
+      return existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'googleSub', 'email', 'displayName', 'emergencyStopActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'googleSub', 'email', 'displayName', 'emergencyStopActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.googleSub, 128)
+        && isNonEmptyStr(data.email, 254)
+        && data.email == 'owner@example.com'
+        && isNonEmptyStr(data.displayName, 120)
+        && data.emergencyStopActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data) {
+      return data.keys().hasAll(['ownerId', 'deviceLabel', 'status', 'expiresAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'deviceLabel', 'status', 'expiresAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.deviceLabel, 120)
+        && data.status in ['active', 'revoked', 'expired']
+        && isNonEmptyStr(data.expiresAt, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'modelId', 'agentId', 'messageCount', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'modelId', 'agentId', 'summary', 'messageCount', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 160)
+        && isNonEmptyStr(data.modelId, 80)
+        && isNonEmptyStr(data.agentId, 80)
+        && (!('summary' in data) || isStr(data.summary, 1000))
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 100000
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['ownerId', 'conversationId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'conversationId', 'role', 'content', 'modelId', 'toolEvents', 'planSteps', 'attachments', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.conversationId)
+        && data.role in ['user', 'assistant', 'system']
+        && isStr(data.content, 40000)
+        && (!('modelId' in data) || isStr(data.modelId, 80))
+        && (!('toolEvents' in data) || isBoundedList(data.toolEvents, 30))
+        && (!('planSteps' in data) || isBoundedList(data.planSteps, 30))
+        && (!('attachments' in data) || isBoundedList(data.attachments, 10))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemory(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'title', 'content', 'origin', 'relevance', 'confidence', 'confirmed', 'sensitivity', 'retentionPolicy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'title', 'content', 'origin', 'evidence', 'relevance', 'confidence', 'confirmed', 'sensitivity', 'retentionPolicy', 'tags', 'conflictWithId', 'relatedMemoryIds', 'lastRetrievedAt', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.category in ['episodic', 'semantic', 'procedural', 'operational', 'reflective', 'relational', 'prospective', 'preference', 'contextual']
+        && isNonEmptyStr(data.title, 160)
+        && isNonEmptyStr(data.content, 8000)
+        && isNonEmptyStr(data.origin, 120)
+        && (!('evidence' in data) || isStr(data.evidence, 1000))
+        && data.relevance is number && data.relevance >= 0 && data.relevance <= 1
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && data.confirmed is bool
+        && data.sensitivity in ['low', 'medium', 'high']
+        && data.retentionPolicy in ['session', '30d', '1y', 'permanent']
+        && (!('tags' in data) || isBoundedStringList(data.tags, 15))
+        && (!('conflictWithId' in data) || isStr(data.conflictWithId, 128))
+        && (!('relatedMemoryIds' in data) || isBoundedStringList(data.relatedMemoryIds, 20))
+        && (!('lastRetrievedAt' in data) || isStr(data.lastRetrievedAt, 64))
+        && (!('archived' in data) || data.archived is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSkill(data) {
+      return data.keys().hasAll(['ownerId', 'slug', 'name', 'description', 'kind', 'markdown', 'version', 'enabled', 'source', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'slug', 'name', 'description', 'category', 'kind', 'markdown', 'requiredPermissions', 'version', 'enabled', 'source', 'usageCount', 'successCount', 'lastUsedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.slug, 80) && data.slug.matches('^[a-z0-9_\\-]+$')
+        && isNonEmptyStr(data.name, 120)
+        && isNonEmptyStr(data.description, 600)
+        && (!('category' in data) || isStr(data.category, 64))
+        && data.kind in ['instruction', 'workflow', 'executable']
+        && isNonEmptyStr(data.markdown, 32000)
+        && (!('requiredPermissions' in data) || isBoundedStringList(data.requiredPermissions, 20))
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.enabled is bool
+        && data.source in ['user', 'autonomous', 'opencode_import']
+        && (!('usageCount' in data) || (data.usageCount is int && data.usageCount >= 0 && data.usageCount <= 1000000))
+        && (!('successCount' in data) || (data.successCount is int && data.successCount >= 0 && data.successCount <= 1000000))
+        && (!('successCount' in data) || !('usageCount' in data) || data.successCount <= data.usageCount)
+        && (!('lastUsedAt' in data) || isStr(data.lastUsedAt, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSkillVersion(data) {
+      return data.keys().hasAll(['ownerId', 'skillId', 'version', 'markdown', 'changelog', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'skillId', 'version', 'markdown', 'changelog', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.skillId)
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && isNonEmptyStr(data.markdown, 32000)
+        && isStr(data.changelog, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgentProfile(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'role', 'description', 'instructions', 'modelId', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'role', 'description', 'instructions', 'modelId', 'allowedTools', 'enabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 100)
+        && data.role in ['primary', 'subagent', 'command']
+        && isStr(data.description, 500)
+        && isStr(data.instructions, 16000)
+        && isNonEmptyStr(data.modelId, 80)
+        && (!('allowedTools' in data) || isBoundedStringList(data.allowedTools, 40))
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'objective', 'status', 'priority', 'attempts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'objective', 'status', 'priority', 'steps', 'dependencies', 'resultSummary', 'errorMessage', 'attempts', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 180)
+        && isNonEmptyStr(data.objective, 4000)
+        && data.status in ['queued', 'running', 'paused', 'awaiting_permission', 'completed', 'failed', 'cancelled']
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && (!('steps' in data) || isBoundedList(data.steps, 40))
+        && (!('dependencies' in data) || isBoundedStringList(data.dependencies, 20))
+        && (!('resultSummary' in data) || isStr(data.resultSummary, 4000))
+        && (!('errorMessage' in data) || isStr(data.errorMessage, 1000))
+        && data.attempts is int && data.attempts >= 0 && data.attempts <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskRun(data) {
+      return data.keys().hasAll(['ownerId', 'taskId', 'trigger', 'status', 'iterations', 'toolCalls', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'taskId', 'trigger', 'status', 'iterations', 'toolCalls', 'summary', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.taskId)
+        && data.trigger in ['manual', 'heartbeat', 'schedule', 'event']
+        && data.status in ['running', 'completed', 'failed', 'cancelled']
+        && data.iterations is int && data.iterations >= 0 && data.iterations <= 100
+        && data.toolCalls is int && data.toolCalls >= 0 && data.toolCalls <= 500
+        && (!('summary' in data) || isStr(data.summary, 4000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskCheckpoint(data) {
+      return data.keys().hasAll(['ownerId', 'taskId', 'stepIndex', 'stateLabel', 'payloadSummary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'taskId', 'stepIndex', 'stateLabel', 'payloadSummary', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.taskId)
+        && data.stepIndex is int && data.stepIndex >= 0 && data.stepIndex <= 500
+        && isNonEmptyStr(data.stateLabel, 200)
+        && isStr(data.payloadSummary, 8000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgentEvent(data) {
+      return data.keys().hasAll(['ownerId', 'source', 'eventType', 'summary', 'handled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'source', 'eventType', 'summary', 'handled', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.source, 80)
+        && isNonEmptyStr(data.eventType, 80)
+        && isStr(data.summary, 1000)
+        && data.handled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'prompt', 'intervalMinutes', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'prompt', 'intervalMinutes', 'enabled', 'lastRunAt', 'nextRunAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 140)
+        && isNonEmptyStr(data.prompt, 2000)
+        && data.intervalMinutes is int && data.intervalMinutes >= 5 && data.intervalMinutes <= 43200
+        && data.enabled is bool
+        && (!('lastRunAt' in data) || isStr(data.lastRunAt, 64))
+        && (!('nextRunAt' in data) || isStr(data.nextRunAt, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPermission(data) {
+      return data.keys().hasAll(['ownerId', 'toolId', 'operation', 'resourcePattern', 'decision', 'riskLevel', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'toolId', 'operation', 'resourcePattern', 'decision', 'riskLevel', 'conditions', 'expiresAt', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.toolId, 100)
+        && isNonEmptyStr(data.operation, 100)
+        && isNonEmptyStr(data.resourcePattern, 256)
+        && data.decision in ['allow_once', 'allow_session', 'allow_timed', 'allow_permanent', 'allow_conditional', 'deny', 'deny_permanent']
+        && data.riskLevel in ['low', 'medium', 'high', 'critical']
+        && (!('conditions' in data) || (data.conditions is map && data.conditions.size() <= 12))
+        && (!('expiresAt' in data) || isStr(data.expiresAt, 64))
+        && (data.decision != 'allow_timed' || ('expiresAt' in data && isNonEmptyStr(data.expiresAt, 64)))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPermissionRequest(data) {
+      return data.keys().hasAll(['ownerId', 'toolId', 'operation', 'resource', 'purpose', 'dataAccessed', 'possibleEffects', 'riskLevel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'toolId', 'operation', 'resource', 'purpose', 'dataAccessed', 'possibleEffects', 'dataDestination', 'riskLevel', 'requestedDuration', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.toolId, 100)
+        && isNonEmptyStr(data.operation, 100)
+        && isNonEmptyStr(data.resource, 256)
+        && isNonEmptyStr(data.purpose, 600)
+        && isNonEmptyStr(data.dataAccessed, 600)
+        && isNonEmptyStr(data.possibleEffects, 600)
+        && (!('dataDestination' in data) || isStr(data.dataDestination, 256))
+        && data.riskLevel in ['low', 'medium', 'high', 'critical']
+        && (!('requestedDuration' in data) || isStr(data.requestedDuration, 64))
+        && data.status in ['pending', 'approved', 'denied', 'expired']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPolicy(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'naturalLanguage', 'scope', 'targetId', 'effect', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'naturalLanguage', 'scope', 'targetId', 'effect', 'rules', 'enabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 140)
+        && isNonEmptyStr(data.naturalLanguage, 1000)
+        && data.scope in ['global', 'tool', 'provider']
+        && isNonEmptyStr(data.targetId, 100)
+        && data.effect in ['allow', 'deny', 'require_approval']
+        && (!('rules' in data) || (data.rules is map && data.rules.size() <= 12))
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegration(data) {
+      return data.keys().hasAll(['ownerId', 'serviceId', 'name', 'connected', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'serviceId', 'name', 'connected', 'grantedScopes', 'lastVerifiedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.serviceId, 60)
+        && isNonEmptyStr(data.name, 100)
+        && data.connected is bool
+        && (!('grantedScopes' in data) || isBoundedStringList(data.grantedScopes, 20))
+        && (!('lastVerifiedAt' in data) || isStr(data.lastVerifiedAt, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProviderConfig(data) {
+      return data.keys().hasAll(['ownerId', 'providerType', 'label', 'modelId', 'contextLimit', 'supportsTools', 'supportsMultimodal', 'isPaid', 'allowSensitiveData', 'allowPaidFallback', 'priority', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'providerType', 'label', 'baseUrl', 'modelId', 'contextLimit', 'supportsTools', 'supportsMultimodal', 'isPaid', 'allowSensitiveData', 'allowPaidFallback', 'priority', 'enabled', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.providerType in ['gemini', 'openai', 'anthropic', 'openrouter', 'ollama', 'freellm', 'custom_openai']
+        && isNonEmptyStr(data.label, 100)
+        && (!('baseUrl' in data) || (isStr(data.baseUrl, 300) && (data.baseUrl.size() == 0 || data.baseUrl.matches('^https://.+'))))
+        && isNonEmptyStr(data.modelId, 120)
+        && data.contextLimit is int && data.contextLimit >= 1024 && data.contextLimit <= 10000000
+        && data.supportsTools is bool
+        && data.supportsMultimodal is bool
+        && data.isPaid is bool
+        && data.allowSensitiveData is bool
+        && data.allowPaidFallback is bool
+        && data.priority is int && data.priority >= 1 && data.priority <= 100
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMcpServer(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'transport', 'endpointUrl', 'enabled', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'transport', 'endpointUrl', 'enabled', 'status', 'discoveredTools', 'discoveredResources', 'discoveredPrompts', 'lastError', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 100)
+        && data.transport in ['streamable_http', 'sse', 'stdio_unavailable']
+        && isStr(data.endpointUrl, 400)
+        && (data.transport == 'stdio_unavailable' || isHttpsUrl(data.endpointUrl, 400))
+        && data.enabled is bool
+        && data.status in ['untested', 'connected', 'error', 'disabled']
+        && (!('discoveredTools' in data) || isBoundedList(data.discoveredTools, 100))
+        && (!('discoveredResources' in data) || isBoundedList(data.discoveredResources, 100))
+        && (!('discoveredPrompts' in data) || isBoundedList(data.discoveredPrompts, 100))
+        && (!('lastError' in data) || isStr(data.lastError, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceFile(data) {
+      return data.keys().hasAll(['ownerId', 'path', 'name', 'mimeType', 'sizeBytes', 'storageLocation', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'path', 'name', 'mimeType', 'sizeBytes', 'storageLocation', 'contentPreview', 'version', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.path, 300)
+        && isNonEmptyStr(data.name, 160)
+        && isNonEmptyStr(data.mimeType, 120)
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 524288000
+        && data.storageLocation in ['firestore_text', 'opfs_local', 'google_drive']
+        && (!('contentPreview' in data) || isStr(data.contentPreview, 64000))
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'body', 'severity', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'title', 'body', 'severity', 'dedupeKey', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && (!('category' in data) || data.category in ['task', 'failure', 'permission', 'calendar', 'reminder', 'event', 'suggestion', 'learning', 'goal', 'quota'])
+        && isNonEmptyStr(data.title, 160)
+        && isNonEmptyStr(data.body, 1000)
+        && data.severity in ['info', 'warning', 'action_required', 'error']
+        && (!('dedupeKey' in data) || isStr(data.dedupeKey, 120))
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'action', 'target', 'outcome', 'details', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'action', 'target', 'outcome', 'details', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.category in ['auth', 'permission', 'tool', 'provider', 'memory', 'skill', 'heartbeat', 'security', 'cognitive', 'dream', 'firewall', 'workflow', 'timemachine', 'backup']
+        && isNonEmptyStr(data.action, 160)
+        && isNonEmptyStr(data.target, 240)
+        && data.outcome in ['allowed', 'denied', 'executed', 'failed', 'revoked']
+        && isStr(data.details, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsageMetric(data) {
+      return data.keys().hasAll(['ownerId', 'dayKey', 'modelCalls', 'estimatedTokens', 'firestoreReads', 'firestoreWrites', 'heartbeatRuns', 'backendRequests', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'dayKey', 'modelCalls', 'estimatedTokens', 'firestoreReads', 'firestoreWrites', 'heartbeatRuns', 'backendRequests', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.dayKey, 16) && data.dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.modelCalls is int && data.modelCalls >= 0 && data.modelCalls <= 1000000
+        && data.estimatedTokens is int && data.estimatedTokens >= 0 && data.estimatedTokens <= 1000000000
+        && data.firestoreReads is int && data.firestoreReads >= 0 && data.firestoreReads <= 10000000
+        && data.firestoreWrites is int && data.firestoreWrites >= 0 && data.firestoreWrites <= 10000000
+        && data.heartbeatRuns is int && data.heartbeatRuns >= 0 && data.heartbeatRuns <= 100000
+        && data.backendRequests is int && data.backendRequests >= 0 && data.backendRequests <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['ownerId', 'theme', 'emergencyStop', 'maxIterations', 'maxToolCalls', 'maxTokensPerRun', 'executionTimeoutSec', 'proactivityEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'emergencyStop', 'maxIterations', 'maxToolCalls', 'maxTokensPerRun', 'executionTimeoutSec', 'quietHoursStart', 'quietHoursEnd', 'proactivityEnabled', 'memoryAutoCategories', 'roleModelMap', 'agentsMd', 'opencodeJson', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.theme in ['light', 'dark', 'system']
+        && data.emergencyStop is bool
+        && data.maxIterations is int && data.maxIterations >= 1 && data.maxIterations <= 50
+        && data.maxToolCalls is int && data.maxToolCalls >= 1 && data.maxToolCalls <= 100
+        && data.maxTokensPerRun is int && data.maxTokensPerRun >= 512 && data.maxTokensPerRun <= 200000
+        && data.executionTimeoutSec is int && data.executionTimeoutSec >= 5 && data.executionTimeoutSec <= 300
+        && (!('quietHoursStart' in data) || isStr(data.quietHoursStart, 10))
+        && (!('quietHoursEnd' in data) || isStr(data.quietHoursEnd, 10))
+        && data.proactivityEnabled is bool
+        && (!('memoryAutoCategories' in data) || isBoundedStringList(data.memoryAutoCategories, 10))
+        && (!('roleModelMap' in data) || (data.roleModelMap is map && data.roleModelMap.size() <= 16))
+        && (!('agentsMd' in data) || isStr(data.agentsMd, 32000))
+        && (!('opencodeJson' in data) || isStr(data.opencodeJson, 32000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase II Cognitive Evolution Entity Validators
+    // -------------------------------------------------------------------------
+
+    function isValidExperience(data) {
+      return data.keys().hasAll(['ownerId', 'objective', 'contextSummary', 'strategy', 'outcome', 'agentAssessment', 'verifiedOutcome', 'relevance', 'confidence', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'objective', 'contextSummary', 'strategy', 'toolsUsed', 'outcome', 'errorsEncountered', 'solutionsApplied', 'agentAssessment', 'verifiedOutcome', 'learnings', 'evidence', 'relevance', 'confidence', 'relatedSkillIds', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.objective, 600)
+        && isStr(data.contextSummary, 1200)
+        && isNonEmptyStr(data.strategy, 1200)
+        && (!('toolsUsed' in data) || isBoundedStringList(data.toolsUsed, 30))
+        && data.outcome in ['success', 'partial', 'failed']
+        && (!('errorsEncountered' in data) || isBoundedStringList(data.errorsEncountered, 20))
+        && (!('solutionsApplied' in data) || isBoundedStringList(data.solutionsApplied, 20))
+        && isStr(data.agentAssessment, 1200)
+        && isStr(data.verifiedOutcome, 1200)
+        && (!('learnings' in data) || isBoundedStringList(data.learnings, 20))
+        && (!('evidence' in data) || isStr(data.evidence, 1500))
+        && data.relevance is number && data.relevance >= 0 && data.relevance <= 1
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && (!('relatedSkillIds' in data) || isBoundedStringList(data.relatedSkillIds, 20))
+        && (!('archived' in data) || data.archived is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReflection(data) {
+      return data.keys().hasAll(['ownerId', 'objectiveAchieved', 'verifiedByToolEvidence', 'planningFeedback', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'experienceId', 'taskId', 'objectiveAchieved', 'verifiedByToolEvidence', 'inefficientSteps', 'effectiveTools', 'planningFeedback', 'costOptimizationNote', 'proposedLearning', 'proposedSkillIdea', 'identifiedPreference', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && (!('experienceId' in data) || isStr(data.experienceId, 128))
+        && (!('taskId' in data) || isStr(data.taskId, 128))
+        && data.objectiveAchieved is bool
+        && data.verifiedByToolEvidence is bool
+        && (!('inefficientSteps' in data) || isBoundedStringList(data.inefficientSteps, 20))
+        && (!('effectiveTools' in data) || isBoundedStringList(data.effectiveTools, 20))
+        && isNonEmptyStr(data.planningFeedback, 1500)
+        && (!('costOptimizationNote' in data) || isStr(data.costOptimizationNote, 800))
+        && (!('proposedLearning' in data) || isStr(data.proposedLearning, 1000))
+        && (!('proposedSkillIdea' in data) || isStr(data.proposedSkillIdea, 600))
+        && (!('identifiedPreference' in data) || isStr(data.identifiedPreference, 600))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDreamCycle(data) {
+      return data.keys().hasAll(['ownerId', 'mode', 'status', 'experiencesReviewed', 'memoriesConsolidated', 'contradictionsDetected', 'graphUpdates', 'skillsProposed', 'tokensUsed', 'operationsCount', 'durationMs', 'summary', 'rollbackAvailable', 'rolledBack', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'mode', 'status', 'experiencesReviewed', 'memoriesConsolidated', 'contradictionsDetected', 'graphUpdates', 'skillsProposed', 'tokensUsed', 'operationsCount', 'durationMs', 'summary', 'changes', 'rollbackAvailable', 'rolledBack', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.mode in ['manual', 'periodic', 'adaptive', 'idle']
+        && data.status in ['completed', 'skipped_no_content', 'cancelled', 'failed']
+        && data.experiencesReviewed is int && data.experiencesReviewed >= 0 && data.experiencesReviewed <= 10000
+        && data.memoriesConsolidated is int && data.memoriesConsolidated >= 0 && data.memoriesConsolidated <= 10000
+        && data.contradictionsDetected is int && data.contradictionsDetected >= 0 && data.contradictionsDetected <= 10000
+        && data.graphUpdates is int && data.graphUpdates >= 0 && data.graphUpdates <= 10000
+        && data.skillsProposed is int && data.skillsProposed >= 0 && data.skillsProposed <= 1000
+        && data.tokensUsed is int && data.tokensUsed >= 0 && data.tokensUsed <= 1000000
+        && data.operationsCount is int && data.operationsCount >= 0 && data.operationsCount <= 10000
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 600000
+        && isNonEmptyStr(data.summary, 2000)
+        && (!('changes' in data) || isBoundedList(data.changes, 100))
+        && data.rollbackAvailable is bool
+        && data.rolledBack is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKgEntity(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'normalizedName', 'entityType', 'summary', 'origin', 'confidence', 'sensitivity', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'normalizedName', 'entityType', 'summary', 'origin', 'confidence', 'evidence', 'sensitivity', 'validFrom', 'validUntil', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 140)
+        && isNonEmptyStr(data.normalizedName, 140)
+        && data.entityType in ['person', 'organization', 'project', 'goal', 'document', 'file', 'event', 'commitment', 'technology', 'concept', 'preference', 'skill', 'experience', 'task', 'place', 'tool']
+        && isStr(data.summary, 1200)
+        && isNonEmptyStr(data.origin, 120)
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && (!('evidence' in data) || isStr(data.evidence, 800))
+        && data.sensitivity in ['low', 'medium', 'high']
+        && (!('validFrom' in data) || isStr(data.validFrom, 64))
+        && (!('validUntil' in data) || isStr(data.validUntil, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKgRelation(data) {
+      return data.keys().hasAll(['ownerId', 'sourceEntityId', 'targetEntityId', 'relationType', 'origin', 'confidence', 'sensitivity', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sourceEntityId', 'targetEntityId', 'relationType', 'label', 'origin', 'confidence', 'evidence', 'sensitivity', 'validFrom', 'validUntil', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.sourceEntityId)
+        && isValidId(data.targetEntityId)
+        && data.sourceEntityId != data.targetEntityId
+        && data.relationType in ['belongs_to', 'works_on', 'related_to', 'depends_on', 'participated_in', 'created', 'uses', 'prefers', 'replaces', 'contradicts', 'learned', 'knows', 'associated_with', 'mentioned_in']
+        && (!('label' in data) || isStr(data.label, 120))
+        && isNonEmptyStr(data.origin, 120)
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && (!('evidence' in data) || isStr(data.evidence, 800))
+        && data.sensitivity in ['low', 'medium', 'high']
+        && (!('validFrom' in data) || isStr(data.validFrom, 64))
+        && (!('validUntil' in data) || isStr(data.validUntil, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'horizon', 'description', 'priority', 'completionCriteria', 'progressPercent', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'horizon', 'description', 'motivation', 'priority', 'deadline', 'completionCriteria', 'milestones', 'dependencies', 'relatedTaskIds', 'requiredResources', 'progressPercent', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.title, 180)
+        && data.horizon in ['immediate', 'task', 'project', 'short_term', 'medium_term', 'long_term', 'routine', 'prospective_intention']
+        && isNonEmptyStr(data.description, 2000)
+        && (!('motivation' in data) || isStr(data.motivation, 1000))
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && (!('deadline' in data) || isStr(data.deadline, 64))
+        && isNonEmptyStr(data.completionCriteria, 1000)
+        && (!('milestones' in data) || isBoundedList(data.milestones, 40))
+        && (!('dependencies' in data) || isBoundedStringList(data.dependencies, 20))
+        && (!('relatedTaskIds' in data) || isBoundedStringList(data.relatedTaskIds, 30))
+        && (!('requiredResources' in data) || isBoundedStringList(data.requiredResources, 20))
+        && data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.status in ['active', 'paused', 'completed', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflow(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'description', 'triggerType', 'nodes', 'enabled', 'runCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'triggerType', 'naturalLanguage', 'nodes', 'variables', 'enabled', 'runCount', 'lastRunAt', 'lastStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 160)
+        && isStr(data.description, 1000)
+        && data.triggerType in ['manual', 'schedule', 'event']
+        && (!('naturalLanguage' in data) || isStr(data.naturalLanguage, 2000))
+        && isBoundedList(data.nodes, 50)
+        && (!('variables' in data) || (data.variables is map && data.variables.size() <= 30))
+        && data.enabled is bool
+        && data.runCount is int && data.runCount >= 0 && data.runCount <= 1000000
+        && (!('lastRunAt' in data) || isStr(data.lastRunAt, 64))
+        && (!('lastStatus' in data) || data.lastStatus in ['idle', 'completed', 'awaiting_permission', 'failed'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDataLineage(data) {
+      return data.keys().hasAll(['ownerId', 'source', 'toolId', 'permissionRef', 'storageTarget', 'classification', 'deleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'source', 'toolId', 'permissionRef', 'storageTarget', 'classification', 'destinations', 'taskIds', 'derivedMemoryIds', 'derivedArtifactIds', 'deleted', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.source, 240)
+        && isNonEmptyStr(data.toolId, 100)
+        && isNonEmptyStr(data.permissionRef, 128)
+        && isNonEmptyStr(data.storageTarget, 200)
+        && data.classification in ['public', 'internal', 'personal', 'sensitive', 'confidential', 'secret']
+        && (!('destinations' in data) || isBoundedStringList(data.destinations, 20))
+        && (!('taskIds' in data) || isBoundedStringList(data.taskIds, 30))
+        && (!('derivedMemoryIds' in data) || isBoundedStringList(data.derivedMemoryIds, 50))
+        && (!('derivedArtifactIds' in data) || isBoundedStringList(data.derivedArtifactIds, 50))
+        && data.deleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCognitiveEvent(data) {
+      return data.keys().hasAll(['ownerId', 'category', 'title', 'summary', 'relevance', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'title', 'summary', 'relevance', 'entityRef', 'evidence', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.category in ['memory', 'learning', 'skill_created', 'skill_updated', 'error_corrected', 'dream_consolidation', 'goal_completed', 'integration', 'permission', 'reflection', 'strategy_shift', 'snapshot']
+        && isNonEmptyStr(data.title, 180)
+        && isNonEmptyStr(data.summary, 1200)
+        && data.relevance is number && data.relevance >= 0 && data.relevance <= 1
+        && (!('entityRef' in data) || isStr(data.entityRef, 160))
+        && (!('evidence' in data) || isStr(data.evidence, 800))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStateSnapshot(data) {
+      return data.keys().hasAll(['ownerId', 'targetType', 'targetId', 'label', 'versionTag', 'payloadJson', 'reversible', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'targetType', 'targetId', 'label', 'versionTag', 'payloadJson', 'reversible', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.targetType in ['memory', 'skill', 'settings', 'workflow', 'goal']
+        && isValidId(data.targetId)
+        && isNonEmptyStr(data.label, 160)
+        && isNonEmptyStr(data.versionTag, 64)
+        && isNonEmptyStr(data.payloadJson, 48000)
+        && data.reversible is bool
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules (All 34 EPOCH Collections)
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isAuthorizedOwner() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isAuthorizedOwner() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserProfile(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserProfile(incoming()) && isOwnedUpdate()
+        && incoming().googleSub == existing().googleSub
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'emergencyStopActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isAuthorizedOwner() && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(sessionId)
+        && isValidSession(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time
+        && incoming().status == 'active';
+      allow update: if isAuthorizedOwner() && isValidId(sessionId)
+        && isValidSession(incoming()) && isOwnedUpdate()
+        && existing().status == 'active'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isAuthorizedOwner() && isValidId(conversationId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(conversationId)
+        && isValidConversation(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(conversationId)
+        && isValidConversation(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modelId', 'agentId', 'summary', 'messageCount', 'archived', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(conversationId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow get: if isAuthorizedOwner() && isValidId(messageId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(messageId)
+        && isValidMessage(incoming()) && isOwnedCreate(incoming())
+        && exists(/databases/$(database)/documents/conversations/$(incoming().conversationId))
+        && get(/databases/$(database)/documents/conversations/$(incoming().conversationId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAuthorizedOwner() && isValidId(messageId) && existing().ownerId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/conversations/$(existing().conversationId));
+    }
+
+    match /memories/{memoryId} {
+      allow get: if isAuthorizedOwner() && isValidId(memoryId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(memoryId)
+        && isValidMemory(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(memoryId)
+        && isValidMemory(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'evidence', 'relevance', 'confidence', 'confirmed', 'sensitivity', 'retentionPolicy', 'tags', 'conflictWithId', 'relatedMemoryIds', 'lastRetrievedAt', 'archived', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(memoryId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /skills/{skillId} {
+      allow get: if isAuthorizedOwner() && isValidId(skillId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(skillId)
+        && isValidSkill(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(skillId)
+        && isValidSkill(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'kind', 'markdown', 'requiredPermissions', 'version', 'enabled', 'usageCount', 'successCount', 'lastUsedAt', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(skillId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /skill_versions/{versionId} {
+      allow get: if isAuthorizedOwner() && isValidId(versionId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(versionId)
+        && isValidSkillVersion(incoming()) && isOwnedCreate(incoming())
+        && exists(/databases/$(database)/documents/skills/$(incoming().skillId))
+        && get(/databases/$(database)/documents/skills/$(incoming().skillId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /agents/{agentId} {
+      allow get: if isAuthorizedOwner() && isValidId(agentId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(agentId)
+        && isValidAgentProfile(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(agentId)
+        && isValidAgentProfile(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'description', 'instructions', 'modelId', 'allowedTools', 'enabled', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(agentId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isAuthorizedOwner() && isValidId(taskId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(taskId)
+        && isValidTask(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(taskId)
+        && isValidTask(incoming()) && isOwnedUpdate()
+        && !(existing().status in ['completed', 'cancelled'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'objective', 'status', 'priority', 'steps', 'dependencies', 'resultSummary', 'errorMessage', 'attempts', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(taskId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /task_runs/{runId} {
+      allow get: if isAuthorizedOwner() && isValidId(runId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(runId)
+        && isValidTaskRun(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time
+        && incoming().status == 'running'
+        && exists(/databases/$(database)/documents/tasks/$(incoming().taskId))
+        && get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.ownerId == request.auth.uid;
+      allow update: if isAuthorizedOwner() && isValidId(runId)
+        && isValidTaskRun(incoming()) && isOwnedUpdate()
+        && existing().status == 'running'
+        && incoming().taskId == existing().taskId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'iterations', 'toolCalls', 'summary', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /task_checkpoints/{checkpointId} {
+      allow get: if isAuthorizedOwner() && isValidId(checkpointId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(checkpointId)
+        && isValidTaskCheckpoint(incoming()) && isOwnedCreate(incoming())
+        && exists(/databases/$(database)/documents/tasks/$(incoming().taskId))
+        && get(/databases/$(database)/documents/tasks/$(incoming().taskId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /events/{eventId} {
+      allow get: if isAuthorizedOwner() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(eventId)
+        && isValidAgentEvent(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(eventId)
+        && isValidAgentEvent(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['handled', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /schedules/{scheduleId} {
+      allow get: if isAuthorizedOwner() && isValidId(scheduleId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(scheduleId)
+        && isValidSchedule(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(scheduleId)
+        && isValidSchedule(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'prompt', 'intervalMinutes', 'enabled', 'lastRunAt', 'nextRunAt', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(scheduleId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isAuthorizedOwner() && isValidId(permissionId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(permissionId)
+        && isValidPermission(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(permissionId)
+        && isValidPermission(incoming()) && isOwnedUpdate()
+        && !(existing().decision == 'deny_permanent' && incoming().decision in ['allow_once', 'allow_session', 'allow_timed', 'allow_permanent', 'allow_conditional'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['decision', 'resourcePattern', 'conditions', 'expiresAt', 'active', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(permissionId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /permission_requests/{requestId} {
+      allow get: if isAuthorizedOwner() && isValidId(requestId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(requestId)
+        && isValidPermissionRequest(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time
+        && incoming().status == 'pending';
+      allow update: if isAuthorizedOwner() && isValidId(requestId)
+        && isValidPermissionRequest(incoming()) && isOwnedUpdate()
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(requestId) && existing().ownerId == request.auth.uid
+        && existing().status == 'pending';
+    }
+
+    match /policies/{policyId} {
+      allow get: if isAuthorizedOwner() && isValidId(policyId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(policyId)
+        && isValidPolicy(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(policyId)
+        && isValidPolicy(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'naturalLanguage', 'effect', 'rules', 'enabled', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(policyId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /integrations/{integrationId} {
+      allow get: if isAuthorizedOwner() && isValidId(integrationId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(integrationId)
+        && isValidIntegration(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(integrationId)
+        && isValidIntegration(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['connected', 'grantedScopes', 'lastVerifiedAt', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(integrationId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /providers/{providerId} {
+      allow get: if isAuthorizedOwner() && isValidId(providerId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(providerId)
+        && isValidProviderConfig(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(providerId)
+        && isValidProviderConfig(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'baseUrl', 'modelId', 'contextLimit', 'supportsTools', 'supportsMultimodal', 'isPaid', 'allowSensitiveData', 'allowPaidFallback', 'priority', 'enabled', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(providerId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /mcp_servers/{serverId} {
+      allow get: if isAuthorizedOwner() && isValidId(serverId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(serverId)
+        && isValidMcpServer(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(serverId)
+        && isValidMcpServer(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'endpointUrl', 'enabled', 'status', 'discoveredTools', 'discoveredResources', 'discoveredPrompts', 'lastError', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(serverId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /files/{fileId} {
+      allow get: if isAuthorizedOwner() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(fileId)
+        && isValidWorkspaceFile(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(fileId)
+        && isValidWorkspaceFile(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['path', 'name', 'mimeType', 'sizeBytes', 'storageLocation', 'contentPreview', 'version', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(fileId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isAuthorizedOwner() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(notificationId)
+        && isValidNotification(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(notificationId)
+        && isValidNotification(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAuthorizedOwner() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(logId)
+        && isValidAuditLog(incoming()) && isOwnedCreate(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /usage/{usageId} {
+      allow get: if isAuthorizedOwner() && isValidId(usageId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(usageId)
+        && isValidUsageMetric(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(usageId)
+        && isValidUsageMetric(incoming()) && isOwnedUpdate()
+        && incoming().dayKey == existing().dayKey
+        && incoming().modelCalls >= existing().modelCalls
+        && incoming().estimatedTokens >= existing().estimatedTokens
+        && incoming().firestoreReads >= existing().firestoreReads
+        && incoming().firestoreWrites >= existing().firestoreWrites
+        && incoming().heartbeatRuns >= existing().heartbeatRuns
+        && incoming().backendRequests >= existing().backendRequests
+        && incoming().diff(existing()).affectedKeys().hasOnly(['modelCalls', 'estimatedTokens', 'firestoreReads', 'firestoreWrites', 'heartbeatRuns', 'backendRequests', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /settings/{settingsId} {
+      allow get: if isAuthorizedOwner() && isValidId(settingsId) && settingsId == request.auth.uid && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isAuthorizedOwner() && isValidId(settingsId) && settingsId == request.auth.uid
+        && isValidUserSettings(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(settingsId) && settingsId == request.auth.uid
+        && isValidUserSettings(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'emergencyStop', 'maxIterations', 'maxToolCalls', 'maxTokensPerRun', 'executionTimeoutSec', 'quietHoursStart', 'quietHoursEnd', 'proactivityEnabled', 'memoryAutoCategories', 'roleModelMap', 'agentsMd', 'opencodeJson', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase II Cognitive Evolution Collections
+    // -------------------------------------------------------------------------
+
+    match /experiences/{experienceId} {
+      allow get: if isAuthorizedOwner() && isValidId(experienceId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(experienceId)
+        && isValidExperience(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(experienceId)
+        && isValidExperience(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['strategy', 'outcome', 'solutionsApplied', 'agentAssessment', 'verifiedOutcome', 'learnings', 'evidence', 'relevance', 'confidence', 'relatedSkillIds', 'archived', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(experienceId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /reflections/{reflectionId} {
+      allow get: if isAuthorizedOwner() && isValidId(reflectionId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(reflectionId)
+        && isValidReflection(incoming()) && isOwnedCreate(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /dream_cycles/{cycleId} {
+      allow get: if isAuthorizedOwner() && isValidId(cycleId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(cycleId)
+        && isValidDreamCycle(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(cycleId)
+        && isValidDreamCycle(incoming()) && isOwnedUpdate()
+        && existing().rolledBack == false
+        && incoming().rolledBack == true
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rolledBack', 'rollbackAvailable', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /kg_entities/{entityId} {
+      allow get: if isAuthorizedOwner() && isValidId(entityId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(entityId)
+        && isValidKgEntity(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(entityId)
+        && isValidKgEntity(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'entityType', 'summary', 'confidence', 'evidence', 'sensitivity', 'validFrom', 'validUntil', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(entityId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /kg_relations/{relationId} {
+      allow get: if isAuthorizedOwner() && isValidId(relationId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(relationId)
+        && isValidKgRelation(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/kg_entities/$(incoming().sourceEntityId))
+        && exists(/databases/$(database)/documents/kg_entities/$(incoming().targetEntityId))
+        && get(/databases/$(database)/documents/kg_entities/$(incoming().sourceEntityId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/kg_entities/$(incoming().targetEntityId)).data.ownerId == request.auth.uid;
+      allow update: if isAuthorizedOwner() && isValidId(relationId)
+        && isValidKgRelation(incoming()) && isOwnedUpdate()
+        && incoming().sourceEntityId == existing().sourceEntityId
+        && incoming().targetEntityId == existing().targetEntityId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['relationType', 'label', 'confidence', 'evidence', 'sensitivity', 'validFrom', 'validUntil', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(relationId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /goals/{goalId} {
+      allow get: if isAuthorizedOwner() && isValidId(goalId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(goalId)
+        && isValidGoal(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(goalId)
+        && isValidGoal(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'horizon', 'description', 'motivation', 'priority', 'deadline', 'completionCriteria', 'milestones', 'dependencies', 'relatedTaskIds', 'requiredResources', 'progressPercent', 'status', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(goalId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /workflows/{workflowId} {
+      allow get: if isAuthorizedOwner() && isValidId(workflowId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(workflowId)
+        && isValidWorkflow(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(workflowId)
+        && isValidWorkflow(incoming()) && isOwnedUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'triggerType', 'naturalLanguage', 'nodes', 'variables', 'enabled', 'runCount', 'lastRunAt', 'lastStatus', 'updatedAt']);
+      allow delete: if isAuthorizedOwner() && isValidId(workflowId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /data_lineage/{lineageId} {
+      allow get: if isAuthorizedOwner() && isValidId(lineageId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(lineageId)
+        && isValidDataLineage(incoming()) && isOwnedCreate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAuthorizedOwner() && isValidId(lineageId)
+        && isValidDataLineage(incoming()) && isOwnedUpdate()
+        && incoming().source == existing().source
+        && incoming().toolId == existing().toolId
+        && (existing().deleted == false || incoming().deleted == true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['destinations', 'taskIds', 'derivedMemoryIds', 'derivedArtifactIds', 'deleted', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /cognitive_timeline/{eventId} {
+      allow get: if isAuthorizedOwner() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(eventId)
+        && isValidCognitiveEvent(incoming()) && isOwnedCreate(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /state_snapshots/{snapshotId} {
+      allow get: if isAuthorizedOwner() && isValidId(snapshotId) && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedOwner() && existing().ownerId == request.auth.uid;
+      allow create: if isAuthorizedOwner() && isValidId(snapshotId)
+        && isValidStateSnapshot(incoming()) && isOwnedCreate(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

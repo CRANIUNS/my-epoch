@@ -1,0 +1,6 @@
+{
+  "name": "EPOCH — Personal Autonomous Agent",
+  "description": "Sistema de assistência pessoal persistente, capaz de aprender, planejar, executar e evoluir sob seu controle.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

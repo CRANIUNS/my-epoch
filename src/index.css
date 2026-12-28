@@ -1,0 +1,319 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    /* Typography Tokens (2 + 1 rule) */
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Configurable Accent Tokens (Default: Graphite Monochrome) */
+    --epoch-accent: #18181b;
+    --epoch-accent-fg: #fafafa;
+    --epoch-accent-soft: rgba(24, 24, 27, 0.08);
+    --epoch-accent-border: rgba(24, 24, 27, 0.24);
+
+    /* Surface & Border Tokens (Light) */
+    --epoch-canvas: #fafafa;
+    --epoch-surface: #ffffff;
+    --epoch-surface-subtle: #f4f4f5;
+    --epoch-border: #e4e4e7;
+    --epoch-border-strong: #d4d4d8;
+    --epoch-text: #09090b;
+    --epoch-text-muted: #52525b;
+    --epoch-text-subtle: #71717a;
+
+    /* Spacing, Radius & Motion Tokens */
+    --epoch-radius-sm: 6px;
+    --epoch-radius-md: 10px;
+    --epoch-radius-lg: 14px;
+    --epoch-duration-fast: 140ms;
+    --epoch-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* Density & Scale Tokens (overridden dynamically by UI preferences) */
+    --epoch-font-scale: 1;
+    --epoch-row-py: 0.625rem;
+    --epoch-section-gap: 1.5rem;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --epoch-accent: #f4f4f5;
+    --epoch-accent-fg: #09090b;
+    --epoch-accent-soft: rgba(244, 244, 245, 0.1);
+    --epoch-accent-border: rgba(244, 244, 245, 0.26);
+
+    --epoch-canvas: #09090b;
+    --epoch-surface: #111113;
+    --epoch-surface-subtle: #18181b;
+    --epoch-border: #27272a;
+    --epoch-border-strong: #3f3f46;
+    --epoch-text: #fafafa;
+    --epoch-text-muted: #a1a1aa;
+    --epoch-text-subtle: #71717a;
+  }
+
+  /* Configurable Accent Presets (data-accent on <html>) */
+  html[data-accent="cobalt"] {
+    --epoch-accent: #1d4ed8;
+    --epoch-accent-fg: #ffffff;
+    --epoch-accent-soft: rgba(29, 78, 216, 0.1);
+    --epoch-accent-border: rgba(29, 78, 216, 0.34);
+  }
+  html.dark[data-accent="cobalt"] {
+    --epoch-accent: #60a5fa;
+    --epoch-accent-fg: #09090b;
+    --epoch-accent-soft: rgba(96, 165, 250, 0.14);
+    --epoch-accent-border: rgba(96, 165, 250, 0.36);
+  }
+
+  html[data-accent="sage"] {
+    --epoch-accent: #15803d;
+    --epoch-accent-fg: #ffffff;
+    --epoch-accent-soft: rgba(21, 128, 61, 0.1);
+    --epoch-accent-border: rgba(21, 128, 61, 0.34);
+  }
+  html.dark[data-accent="sage"] {
+    --epoch-accent: #4ade80;
+    --epoch-accent-fg: #09090b;
+    --epoch-accent-soft: rgba(74, 222, 128, 0.14);
+    --epoch-accent-border: rgba(74, 222, 128, 0.34);
+  }
+
+  html[data-accent="slate_indigo"] {
+    --epoch-accent: #4338ca;
+    --epoch-accent-fg: #ffffff;
+    --epoch-accent-soft: rgba(67, 56, 202, 0.1);
+    --epoch-accent-border: rgba(67, 56, 202, 0.34);
+  }
+  html.dark[data-accent="slate_indigo"] {
+    --epoch-accent: #818cf8;
+    --epoch-accent-fg: #09090b;
+    --epoch-accent-soft: rgba(129, 140, 248, 0.15);
+    --epoch-accent-border: rgba(129, 140, 248, 0.36);
+  }
+
+  html[data-accent="amber"] {
+    --epoch-accent: #b45309;
+    --epoch-accent-fg: #ffffff;
+    --epoch-accent-soft: rgba(180, 83, 9, 0.1);
+    --epoch-accent-border: rgba(180, 83, 9, 0.34);
+  }
+  html.dark[data-accent="amber"] {
+    --epoch-accent: #fbbf24;
+    --epoch-accent-fg: #09090b;
+    --epoch-accent-soft: rgba(251, 191, 36, 0.14);
+    --epoch-accent-border: rgba(251, 191, 36, 0.36);
+  }
+
+  /* Density Presets */
+  html[data-density="compact"] {
+    --epoch-row-py: 0.425rem;
+    --epoch-section-gap: 1rem;
+  }
+  html[data-density="adaptive"] {
+    --epoch-row-py: 0.55rem;
+    --epoch-section-gap: 1.25rem;
+  }
+  html[data-density="comfortable"] {
+    --epoch-row-py: 0.75rem;
+    --epoch-section-gap: 1.75rem;
+  }
+  @media (max-width: 768px) {
+    html[data-density="adaptive"] {
+      --epoch-row-py: 0.475rem;
+      --epoch-section-gap: 1rem;
+    }
+  }
+
+  /* Font Scale Presets */
+  html[data-font-scale="sm"] {
+    font-size: 14.5px;
+  }
+  html[data-font-scale="md"] {
+    font-size: 16px;
+  }
+  html[data-font-scale="lg"] {
+    font-size: 17.5px;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light;
+    background-color: var(--epoch-canvas);
+    color: var(--epoch-text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark {
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* WCAG 2.2 AA Focus Visibility */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--epoch-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accent utility classes powered by design tokens */
+.epoch-accent-bg {
+  background-color: var(--epoch-accent);
+  color: var(--epoch-accent-fg);
+}
+
+.epoch-accent-soft {
+  background-color: var(--epoch-accent-soft);
+  border-color: var(--epoch-accent-border);
+}
+
+.epoch-accent-text {
+  color: var(--epoch-accent);
+}
+
+.epoch-density-gap {
+  gap: var(--epoch-section-gap);
+}
+
+.epoch-density-row {
+  padding-top: var(--epoch-row-py);
+  padding-bottom: var(--epoch-row-py);
+}
+
+/* Global density responsiveness for main workspace content & cards */
+main section {
+  row-gap: var(--epoch-section-gap);
+}
+html[data-density="compact"] main .space-y-6 > :not(:first-child) {
+  margin-top: 1rem;
+}
+html[data-density="compact"] main .p-6 {
+  padding: 1rem;
+}
+html[data-density="comfortable"] main .space-y-6 > :not(:first-child) {
+  margin-top: 1.75rem;
+}
+
+/* Official Google Sign-In button styling for clean monochrome harmony */
+.gsi-material-button {
+  -webkit-user-select: none;
+  user-select: none;
+  appearance: none;
+  background-color: #ffffff;
+  border: 1px solid #d4d4d8;
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: #18181b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  height: 44px;
+  letter-spacing: 0.01em;
+  outline: none;
+  overflow: hidden;
+  padding: 0 20px;
+  position: relative;
+  text-align: center;
+  transition: background-color var(--epoch-duration-fast) var(--epoch-ease),
+    border-color var(--epoch-duration-fast) var(--epoch-ease),
+    transform var(--epoch-duration-fast) var(--epoch-ease);
+}
+
+.dark .gsi-material-button {
+  background-color: #18181b;
+  border-color: #3f3f46;
+  color: #fafafa;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  background-color: #f4f4f5;
+  border-color: #a1a1aa;
+}
+
+.dark .gsi-material-button:hover:not(:disabled) {
+  background-color: #27272a;
+  border-color: #52525b;
+}
+
+.gsi-material-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gsi-material-button-content-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gsi-material-button-icon {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.25);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.45);
+}
+
+@keyframes epoch-eq-bar {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.epoch-eq-bar {
+  transform-origin: bottom;
+  animation: epoch-eq-bar 0.9s ease-in-out infinite;
+}
+
+/* Respect WCAG 2.2 prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
